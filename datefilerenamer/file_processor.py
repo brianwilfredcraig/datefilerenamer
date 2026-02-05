@@ -1,8 +1,10 @@
 """File scanning and processing operations."""
 
 import time
+import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
 
 from datefilerenamer.conflict_resolver import ConflictResolver
 from datefilerenamer.date_parser import extract_date_from_filename, is_already_formatted
@@ -187,6 +189,8 @@ class FileProcessor:
         self,
         file_item: FileItem,
         dry_run: bool = False,
+        backup: bool = False,
+        backup_dir: Optional[Path] = None,
     ) -> RenameOperation:
         """Rename a file based on its FileItem.
         
@@ -224,6 +228,20 @@ class FileProcessor:
         
         # Perform actual rename
         try:
+            # Backup original file if requested
+            if backup and backup_dir is not None:
+                try:
+                    backup_dir.mkdir(parents=True, exist_ok=True)
+                    backup_target = backup_dir / source_path.name
+                    shutil.copy2(source_path, backup_target)
+                except Exception as e:
+                    # If backup fails, record error but proceed with rename attempt
+                    operation.error = e
+                    operation.success = False
+                    file_item.status = FileStatus.ERROR
+                    file_item.error_message = f"Backup failed: {e}"
+                    return operation
+
             source_path.rename(target_path)
             operation.success = True
             file_item.status = FileStatus.RENAMED

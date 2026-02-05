@@ -3,6 +3,7 @@
 import argparse
 import sys
 from pathlib import Path
+from datetime import datetime
 
 from datefilerenamer import __version__
 from datefilerenamer.file_processor import FileProcessor
@@ -60,6 +61,19 @@ def create_parser() -> argparse.ArgumentParser:
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
+    )
+
+    parser.add_argument(
+        "--backup",
+        action="store_true",
+        help="Make a backup copy of files before renaming (saved in a timestamped folder)",
+    )
+
+    parser.add_argument(
+        "--backup-dir",
+        type=str,
+        default=None,
+        help="Optional path to place backups (overrides automatic location)",
     )
     
     return parser
@@ -125,11 +139,27 @@ def main(args: list[str] | None = None) -> int:
         logger.error(file_path.name, error_msg)
     
     # Process files that need renaming
+    # Prepare backup dir if requested (single location for this run)
+    backup_dir_path = None
+    if parsed_args.backup:
+        if parsed_args.backup_dir:
+            backup_dir_path = Path(parsed_args.backup_dir)
+        else:
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            backup_dir_path = folder_path / f".datefilerenamer_backup_{ts}"
+        try:
+            backup_dir_path.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            logger.error(str(backup_dir_path), f"Cannot create backup dir: {e}")
+            return 1
+
     for file_item in result.files_to_rename:
         if file_item.proposed_name:
             operation = processor.rename_file(
                 file_item,
                 dry_run=parsed_args.preview,
+                backup=parsed_args.backup,
+                backup_dir=backup_dir_path,
             )
             
             if operation.success:
